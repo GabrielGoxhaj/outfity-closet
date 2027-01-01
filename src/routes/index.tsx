@@ -1,23 +1,3 @@
-import { createFileRoute } from "@tanstack/react-router";
-
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
-export const Route = createFileRoute("/")({
-  component: Index,
-});
-
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
-  );
-}
+import { createFileRoute } from '@tanstack/react-router';
+import { LockerPage } from '@/components/locker';
+export const Route=createFileRoute('/')({validateSearch:(search:Record<string,unknown>):{q?:string;category?:string}=>({...(typeof search['q']==='string'?{q:search['q']}:{}),...(typeof search['category']==='string'?{category:search['category']}:{})}),head:()=>({meta:[{title:'outfity — Your personal wardrobe'},{name:'description',content:'Everything you love to wear, all in one happy place. Organize your clothing and put your next favorite look together.'},{property:'og:title',content:'outfity — Your personal wardrobe'},{property:'og:description',content:'Your pieces. Your possibilities.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary_large_image'}]}),component:LockerPage});

@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Architecture
+- Use TanStack Start with the existing file routes and Lovable Cloud for accounts, private wardrobe records and images; this keeps user data persistent and owner-scoped.
+- Keep app roles in the protected user_roles table, separate from editable profiles; this prevents self-assigned permissions.
+- Product imports use authenticated server functions and a fixed HTTPS retailer allowlist with checked redirects; this prevents arbitrary internal network requests.
