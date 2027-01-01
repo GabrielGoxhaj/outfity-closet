@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient, queryOptions } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { fetchAll } from "@/lib/fetch-all";
 import { useI18n } from "@/lib/i18n";
 import { isLanguage } from "@/lib/messages";
 export const wardrobeQuery = (id: string) =>
@@ -11,31 +13,38 @@ export const wardrobeQuery = (id: string) =>
       const [profile, roles, items, outfits] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", id).single(),
         supabase.from("user_roles").select("role").eq("user_id", id),
-        supabase
-          .from("clothing_items")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .order("id")
-          .limit(100),
-        supabase
-          .from("outfits")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .order("id")
-          .limit(100),
+        fetchAll((from, to) =>
+          supabase
+            .from("clothing_items")
+            .select("*", { count: "exact" })
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(from, to),
+        ),
+        fetchAll((from, to) =>
+          supabase
+            .from("outfits")
+            .select("*", { count: "exact" })
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(from, to),
+        ),
       ]);
-      for (const r of [profile, roles, items, outfits]) if (r.error) throw r.error;
-      const paths = [...(items.data ?? []), ...(outfits.data ?? [])].map((x) => x.image_path);
-      const signed = paths.length
-        ? await supabase.storage.from("wardrobe").createSignedUrls(paths, 3600)
-        : { data: [], error: null };
-      if (signed.error) throw signed.error;
-      const images = Object.fromEntries((signed.data ?? []).map((x) => [x.path, x.signedUrl]));
+      for (const r of [profile, roles]) if (r.error) throw r.error;
+      const paths = [...items, ...outfits].map((x) => x.image_path);
+      const images: Record<string, string> = {};
+      for (let i = 0; i < paths.length; i += 500) {
+        const signed = await supabase.storage
+          .from("wardrobe")
+          .createSignedUrls(paths.slice(i, i + 500), 3600);
+        if (signed.error) throw signed.error;
+        for (const x of signed.data) if (x.path && x.signedUrl) images[x.path] = x.signedUrl;
+      }
       return {
         profile: profile.data!,
         admin: roles.data?.some((x) => x.role === "admin") ?? false,
-        items: items.data ?? [],
-        outfits: outfits.data ?? [],
+        items,
+        outfits,
         images,
       };
     },
@@ -47,6 +56,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const { language, setLanguage } = useI18n();
   useEffect(() => {
     let active = true;
@@ -60,7 +70,9 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     };
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => {
+    } = supabase.auth.onAuthStateChange((event) => {
+      // Also covers a password link that lands on another page of the site.
+      if (event === "PASSWORD_RECOVERY") void navigate({ to: "/reset-password" });
       queueMicrotask(verify);
     });
     verify();
@@ -69,7 +81,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       subscription.unsubscribe();
       qc.removeQueries({ queryKey: ["wardrobe"] });
     };
-  }, [qc]);
+  }, [qc, navigate]);
   // Signing in brings the account's language to this device. Later changes come from
   // the page itself, so this runs once per account rather than on every user update.
   useEffect(() => {

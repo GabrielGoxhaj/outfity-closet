@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Link2, ArrowUpRight, Check, CircleAlert } from "lucide-react";
+import { Link2, ArrowUpRight, CircleAlert } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
@@ -16,14 +16,11 @@ import {
 import { itemSchema, outfitSchema, profileSchema } from "@/lib/wardrobe";
 import { retrieveProduct } from "@/lib/product.functions";
 import { useI18n } from "@/lib/i18n";
-import { languageNames, messages, type Language, type Messages } from "@/lib/messages";
+import { errorText, languageNames, messages, type Language } from "@/lib/messages";
 import { FieldError } from "./field-error";
+import { PiecePicker } from "./piece-picker";
 import { PhotoPicker, isUsablePhoto } from "./photo-picker";
 import { useAccount } from "./wardrobe-provider";
-function errorText(error: Error, t: Messages) {
-  const code = "code" in error && typeof error.code === "string" ? error.code : "";
-  return t.errors[code] ?? error.message;
-}
 export function Choice({
   label,
   value,
@@ -82,23 +79,34 @@ export function Field({
 }
 export function AuthDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { language, t, setLanguage } = useI18n();
-  const [signup, setSignup] = useState(false);
+  const [mode, setMode] = useState<"signin" | "signup" | "reset">("signin");
+  const signup = mode === "signup";
+  const reset = mode === "reset";
+  const switchTo = (next: typeof mode) => {
+    setMode(next);
+    setMessage("");
+  };
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const mutation = useMutation({
     mutationFn: async () => {
-      const { error } = signup
-        ? await supabase.auth.signUp({
-            email,
-            password,
-            options: { emailRedirectTo: window.location.origin, data: { language } },
+      const { error } = reset
+        ? await supabase.auth.resetPasswordForEmail(email, {
+            redirectTo: `${window.location.origin}/reset-password`,
           })
-        : await supabase.auth.signInWithPassword({ email, password });
+        : signup
+          ? await supabase.auth.signUp({
+              email,
+              password,
+              options: { emailRedirectTo: window.location.origin, data: { language } },
+            })
+          : await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
     },
     onSuccess: () => {
-      if (signup) setMessage(t.auth.checkEmail);
+      if (reset) setMessage(t.auth.linkSent);
+      else if (signup) setMessage(t.auth.checkEmail);
       else {
         onClose();
         toast.success(t.auth.welcome);
@@ -112,8 +120,12 @@ export function AuthDialog({ open, onClose }: { open: boolean; onClose: () => vo
         <div className="mini-brand">
           outfity<span>✳</span>
         </div>
-        <DialogTitle>{signup ? t.auth.signupTitle : t.auth.signinTitle}</DialogTitle>
-        <DialogDescription>{signup ? t.auth.signupText : t.auth.signinText}</DialogDescription>
+        <DialogTitle>
+          {reset ? t.auth.resetTitle : signup ? t.auth.signupTitle : t.auth.signinTitle}
+        </DialogTitle>
+        <DialogDescription>
+          {reset ? t.auth.resetText : signup ? t.auth.signupText : t.auth.signinText}
+        </DialogDescription>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -129,15 +141,22 @@ export function AuthDialog({ open, onClose }: { open: boolean; onClose: () => vo
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
-          <Field
-            label={t.auth.password}
-            type="password"
-            autoComplete={signup ? "new-password" : "current-password"}
-            minLength={8}
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+          {!reset && (
+            <Field
+              label={t.auth.password}
+              type="password"
+              autoComplete={signup ? "new-password" : "current-password"}
+              minLength={8}
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          )}
+          {mode === "signin" && (
+            <button type="button" className="forgot-link" onClick={() => switchTo("reset")}>
+              {t.auth.forgot}
+            </button>
+          )}
           {signup && (
             <Choice
               label={t.language}
@@ -152,19 +171,20 @@ export function AuthDialog({ open, onClose }: { open: boolean; onClose: () => vo
             </p>
           )}
           <button className="primary-button full" disabled={mutation.isPending}>
-            {mutation.isPending ? t.auth.wait : signup ? t.auth.create : t.signIn}
+            {mutation.isPending
+              ? t.auth.wait
+              : reset
+                ? t.auth.sendLink
+                : signup
+                  ? t.auth.create
+                  : t.signIn}
             <ArrowUpRight size={17} />
           </button>
         </form>
         <p className="auth-switch">
-          {signup ? t.auth.haveAccount : t.auth.newHere}{" "}
-          <button
-            onClick={() => {
-              setSignup(!signup);
-              setMessage("");
-            }}
-          >
-            {signup ? t.signIn : t.auth.createLink}
+          {!reset && (signup ? t.auth.haveAccount : t.auth.newHere)}{" "}
+          <button onClick={() => switchTo(mode === "signin" ? "signup" : "signin")}>
+            {reset ? t.auth.backToSignIn : signup ? t.signIn : t.auth.createLink}
           </button>
         </p>
       </DialogContent>
@@ -278,6 +298,7 @@ export type DisplayItem = {
   id: string;
   name: string;
   image: string;
+  image_path?: string;
   category: string;
   size: string;
   description?: string;
@@ -288,12 +309,15 @@ export type DisplayItem = {
 };
 const itemCategories = ["Tops", "Bottoms", "Shoes", "Outerwear", "Accessories", "Other"];
 type Problems = Partial<Record<"url" | "photo" | "name" | "price" | "date" | "pieces", string>>;
+/** Adds an item or outfit, or changes the one given as `editing`. */
 export function AddDialog({
   kind,
+  editing,
   items,
   onClose,
 }: {
   kind: "item" | "outfit" | null;
+  editing?: DisplayItem | undefined;
   items: DisplayItem[];
   onClose: () => void;
 }) {
@@ -301,15 +325,15 @@ export function AddDialog({
   const { t } = useI18n();
   const qc = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState("");
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [price, setPrice] = useState("");
-  const [size, setSize] = useState("");
-  const [date, setDate] = useState("");
-  const [url, setUrl] = useState("");
-  const [category, setCategory] = useState("Tops");
-  const [selected, setSelected] = useState<string[]>([]);
+  const [preview, setPreview] = useState(editing?.image ?? "");
+  const [name, setName] = useState(editing?.name ?? "");
+  const [description, setDescription] = useState(editing?.description ?? "");
+  const [price, setPrice] = useState(editing?.price?.toString() ?? "");
+  const [size, setSize] = useState(editing?.size ?? "");
+  const [date, setDate] = useState(editing?.bought_on ?? "");
+  const [url, setUrl] = useState(editing?.url ?? "");
+  const [category, setCategory] = useState(editing?.category ?? "Tops");
+  const [selected, setSelected] = useState<string[]>(editing?.item_ids ?? []);
   const [error, setError] = useState("");
   const [problems, setProblems] = useState<Problems>({});
   const solve = (...fields: (keyof Problems)[]) =>
@@ -336,7 +360,7 @@ export function AddDialog({
     };
     const found: Problems = {};
     if (rejected("url") || (url && !/^https?:\/\//i.test(url))) found.url = t.invalid.url;
-    if (!file) found.photo = t.invalid.photoMissing;
+    if (!file && !editing) found.photo = t.invalid.photoMissing;
     if (!name.trim()) found.name = kind === "outfit" ? t.invalid.outfitName : t.invalid.itemName;
     if (rejected("price")) found.price = t.invalid.price;
     if (rejected("date")) found.date = t.invalid.date;
@@ -383,50 +407,66 @@ export function AddDialog({
   const save = useMutation({
     mutationFn: async () => {
       if (!user) throw Error(t.add.signInFirst);
-      if (!file) throw Error(t.invalid.photoMissing);
-      const path = `${user.id}/${crypto.randomUUID()}.${file.type.split("/")[1]}`;
-      const values =
-        kind === "outfit"
-          ? outfitSchema.parse({ name, image_path: path, item_ids: selected })
-          : itemSchema.parse({
-              name,
-              image_path: path,
-              description,
-              price: price === "" ? null : Number(price),
-              size,
-              bought_on: date || null,
-              url,
-              category,
-            });
-      const uploaded = await supabase.storage.from("wardrobe").upload(path, file);
-      if (uploaded.error) throw uploaded.error;
-      const result =
-        kind === "outfit"
-          ? await supabase
-              .from("outfits")
-              .insert({ ...outfitSchema.parse(values), user_id: user.id })
-          : await supabase
-              .from("clothing_items")
-              .insert({ ...itemSchema.parse(values), user_id: user.id });
+      const oldPath = editing?.image_path;
+      const path = file ? `${user.id}/${crypto.randomUUID()}.${file.type.split("/")[1]}` : oldPath;
+      if (!path) throw Error(t.invalid.photoMissing);
+      const write = () => {
+        if (kind === "outfit") {
+          const values = outfitSchema.parse({ name, image_path: path, item_ids: selected });
+          const table = supabase.from("outfits");
+          return editing
+            ? table.update(values).eq("id", editing.id)
+            : table.insert({ ...values, user_id: user.id });
+        }
+        const values = itemSchema.parse({
+          name,
+          image_path: path,
+          description,
+          price: price === "" ? null : Number(price),
+          size,
+          bought_on: date || null,
+          url,
+          category,
+        });
+        const table = supabase.from("clothing_items");
+        return editing
+          ? table.update(values).eq("id", editing.id)
+          : table.insert({ ...values, user_id: user.id });
+      };
+      const photos = supabase.storage.from("wardrobe");
+      if (file) {
+        const uploaded = await photos.upload(path, file);
+        if (uploaded.error) throw uploaded.error;
+      }
+      const result = await write();
       if (result.error) {
-        await supabase.storage.from("wardrobe").remove([path]);
+        if (file) await photos.remove([path]);
         throw result.error;
       }
+      if (file && oldPath) await photos.remove([oldPath]);
     },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["wardrobe"] });
-      toast.success(kind === "outfit" ? t.add.outfitSaved : t.add.itemSaved);
+      toast.success(
+        editing ? t.manage.updated : kind === "outfit" ? t.add.outfitSaved : t.add.itemSaved,
+      );
       onClose();
     },
     onError: (e) => setError(errorText(e, t)),
   });
+  const heading =
+    kind === "outfit"
+      ? editing
+        ? { title: t.manage.editOutfitTitle, text: t.manage.editOutfitText }
+        : { title: t.add.outfitTitle, text: t.add.outfitText }
+      : editing
+        ? { title: t.manage.editItemTitle, text: t.manage.editItemText }
+        : { title: t.add.itemTitle, text: t.add.itemText };
   return (
     <Dialog open={!!kind} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="outfity-dialog">
-        <DialogTitle>{kind === "outfit" ? t.add.outfitTitle : t.add.itemTitle}</DialogTitle>
-        <DialogDescription>
-          {kind === "outfit" ? t.add.outfitText : t.add.itemText}
-        </DialogDescription>
+        <DialogTitle>{heading.title}</DialogTitle>
+        <DialogDescription>{heading.text}</DialogDescription>
         <form noValidate onSubmit={submit}>
           {kind === "item" && (
             <div className="import-block" data-invalid={problems.url ? "" : undefined}>
@@ -551,26 +591,14 @@ export function AddDialog({
                   <span className="optional">{t.add.selected(selected.length)}</span>
                 </span>
               </p>
-              {!items.length && <p className="field-hint">{t.add.noItems}</p>}
-              <div className="item-picker">
-                {items.map((i) => (
-                  <button
-                    type="button"
-                    key={i.id}
-                    aria-pressed={selected.includes(i.id)}
-                    onClick={() => {
-                      setSelected((s) =>
-                        s.includes(i.id) ? s.filter((x) => x !== i.id) : [...s, i.id],
-                      );
-                      solve("pieces");
-                    }}
-                  >
-                    <img src={i.image} alt="" />
-                    <span>{i.name}</span>
-                    {selected.includes(i.id) && <Check size={18} />}
-                  </button>
-                ))}
-              </div>
+              <PiecePicker
+                items={items}
+                selected={selected}
+                onChange={(ids) => {
+                  setSelected(ids);
+                  solve("pieces");
+                }}
+              />
               {problems.pieces && <FieldError id="pieces-error">{problems.pieces}</FieldError>}
             </div>
           )}
@@ -592,7 +620,13 @@ export function AddDialog({
             </p>
           )}
           <button className="primary-button full" disabled={save.isPending}>
-            {save.isPending ? t.saving : kind === "outfit" ? t.add.saveOutfit : t.add.saveItem}
+            {save.isPending
+              ? t.saving
+              : editing
+                ? t.profile.save
+                : kind === "outfit"
+                  ? t.add.saveOutfit
+                  : t.add.saveItem}
             <ArrowUpRight size={17} />
           </button>
         </form>

@@ -1,4 +1,4 @@
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import {
@@ -15,12 +15,14 @@ import {
   Heart,
   Leaf,
   LogOut,
-  ExternalLink,
+  Lock,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { DetailsDialog } from "./details-dialog";
 import { useAccount, wardrobeQuery } from "./wardrobe-provider";
 import { AuthDialog, AddDialog, ProfileForm, type DisplayItem } from "./wardrobe-forms";
+import { usePageTheme } from "@/hooks/use-page-theme";
 import { useI18n } from "@/lib/i18n";
 import { languageNames, languages, type Messages } from "@/lib/messages";
 import { themeFor } from "@/lib/wardrobe";
@@ -135,12 +137,31 @@ function LockerView({
   const [auth, setAuth] = useState(false);
   const [add, setAdd] = useState<"item" | "outfit" | null>(null);
   const [detail, setDetail] = useState<DisplayItem | null>(null);
+  const [editing, setEditing] = useState<DisplayItem | null>(null);
+  const outfitsWith = (id: string) => looks.filter((look) => look.item_ids?.includes(id));
   const [sort, setSort] = useState<"newest" | "byName">("newest");
   const [sortOpen, setSortOpen] = useState(false);
   const [favorites, setFavorites] = useState<string[]>([]);
   const search = useSearch({ strict: false }) as { q?: string; category?: string };
   const navigate = useNavigate();
   const q = search.q ?? "";
+  const theme = themeFor(gender, admin);
+  usePageTheme(theme);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [shortcut, setShortcut] = useState("");
+  useEffect(() => {
+    setShortcut(/Mac/.test(navigator.userAgent) ? "⌘ K" : "Ctrl K");
+    const focusSearch = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "k" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey)
+        return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      e.preventDefault();
+      searchInput.current?.focus();
+      searchInput.current?.select();
+    };
+    window.addEventListener("keydown", focusSearch);
+    return () => window.removeEventListener("keydown", focusSearch);
+  }, []);
   const category = search.category ?? "All items";
   const update = (key: "q" | "category", value: string) =>
     navigate({
@@ -156,9 +177,9 @@ function LockerView({
       i.name.toLowerCase().includes(q.toLowerCase()),
   );
   if (sort === "byName") filtered = [...filtered].sort((a, b) => a.name.localeCompare(b.name));
-  const categories = ["All items", "Tops", "Bottoms", "Shoes", "Outerwear", "Accessories"];
+  const categories = ["All items", "Tops", "Bottoms", "Shoes", "Outerwear", "Accessories", "Other"];
   return (
-    <div className="app" data-theme={themeFor(gender, admin)}>
+    <div className="app" data-theme={theme}>
       <header className="app-header">
         <Link to="/" className="brand" aria-label={t.header.home}>
           outfity<span className="brand-flower">✳</span>
@@ -261,12 +282,13 @@ function LockerView({
             <div className="search-box">
               <Search size={18} />
               <input
+                ref={searchInput}
                 aria-label={t.locker.search}
                 placeholder={outfits ? t.locker.searchOutfits : t.locker.searchItems}
                 value={q}
                 onChange={(e) => update("q", e.target.value)}
               />
-              <span>⌘ K</span>
+              {shortcut && <span aria-hidden>{shortcut}</span>}
             </div>
             <div className="sort-area">
               <button
@@ -336,6 +358,12 @@ function LockerView({
                     <img src={i.image} alt={i.name} loading={index < 3 ? "eager" : "lazy"} />
                   </button>
                   <span className="category-label">{t.categories[i.category] ?? i.category}</span>
+                  {outfitsWith(i.id).length > 0 && (
+                    <span className="used-label">
+                      <Lock size={10} aria-hidden />
+                      {t.manage.inOutfits(outfitsWith(i.id).length)}
+                    </span>
+                  )}
                   <button
                     className={`favorite ${favorites.includes(i.id) ? "liked" : ""}`}
                     aria-label={t.locker.favorite(i.name)}
@@ -402,47 +430,28 @@ function LockerView({
       </nav>
       <AuthDialog open={auth} onClose={() => setAuth(false)} />
       {add && <AddDialog key={add} kind={add} items={items} onClose={() => setAdd(null)} />}
-      <Dialog open={!!detail} onOpenChange={(v) => !v && setDetail(null)}>
-        <DialogContent className="outfity-dialog detail-dialog">
-          <DialogTitle>{detail?.name}</DialogTitle>
-          <DialogDescription>
-            {detail && (t.categories[detail.category] ?? detail.category)}{" "}
-            {detail?.size && `· ${t.locker.size(detail.size)}`}
-          </DialogDescription>
-          <img className="detail-image" src={detail?.image} alt={detail?.name ?? ""} />
-          {detail?.description && <p>{detail.description}</p>}
-          {detail?.price != null && (
-            <p>
-              {t.locker.price}: {detail.price.toLocaleString(language)}
-            </p>
-          )}
-          {detail?.bought_on && (
-            <p>
-              {t.locker.purchased}:{" "}
-              {new Date(`${detail.bought_on}T00:00`).toLocaleDateString(language, {
-                dateStyle: "medium",
-              })}
-            </p>
-          )}
-          {detail?.url && (
-            <a className="small-button" href={detail.url} target="_blank" rel="noopener noreferrer">
-              {t.locker.viewOriginal} <ExternalLink size={16} />
-            </a>
-          )}
-          {detail?.item_ids && (
-            <div className="detail-pieces">
-              {items
-                .filter((i) => detail.item_ids?.includes(i.id))
-                .map((i) => (
-                  <div key={i.id}>
-                    <img src={i.image} alt={i.name} />
-                    <span>{i.name}</span>
-                  </div>
-                ))}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {editing && (
+        <AddDialog
+          key={editing.id}
+          kind={editing.item_ids ? "outfit" : "item"}
+          editing={editing}
+          items={items}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {detail && (
+        <DetailsDialog
+          entry={detail}
+          items={items}
+          usedIn={outfitsWith(detail.id).map((look) => look.name)}
+          editable={!demoMode}
+          onEdit={() => {
+            setEditing(detail);
+            setDetail(null);
+          }}
+          onClose={() => setDetail(null)}
+        />
+      )}
     </div>
   );
 }
@@ -472,8 +481,10 @@ function ConnectedSettings({ id }: { id: string }) {
   const { data } = useSuspenseQuery(wardrobeQuery(id));
   const { user } = useAccount();
   const navigate = useNavigate();
+  const theme = themeFor(data.profile.gender, data.admin);
+  usePageTheme(theme);
   return (
-    <div className="settings-shell" data-theme={themeFor(data.profile.gender, data.admin)}>
+    <div className="settings-shell" data-theme={theme}>
       <Link to="/" className="brand">
         outfity<span>✳</span>
       </Link>

@@ -26,6 +26,11 @@ const en = {
         "Make your personal wardrobe yours. Manage your username, gender, language and email.",
       social: "A little more you.",
     },
+    reset: {
+      title: "New password — outfity",
+      description: "Choose a new password for your outfity account.",
+      social: "Choose a new password.",
+    },
   },
   notFound: {
     title: "Page not found",
@@ -140,6 +145,23 @@ const en = {
     createLink: "Create an account",
     checkEmail: "Check your email to confirm your account, then sign in.",
     welcome: "Welcome to outfity.",
+    forgot: "Forgot your password?",
+    resetTitle: "Forgot your password?",
+    resetText: "Enter your email and we'll send you a link to choose a new one.",
+    sendLink: "Send the link",
+    linkSent: "If this email has an account, a link is on its way. Check your spam folder too.",
+    backToSignIn: "Back to sign in",
+  },
+  reset: {
+    title: "Choose a new password.",
+    text: (email: string) => `For your account ${email}.`,
+    newPassword: "New password",
+    repeat: "Repeat the new password",
+    different: "The two passwords are different.",
+    save: "Save password",
+    saved: "Password changed.",
+    expiredTitle: "This link no longer works.",
+    expiredText: "It may have expired or already been used. Ask for a new one from “Sign in”.",
   },
   profile: {
     opening: "Opening settings…",
@@ -198,6 +220,8 @@ const en = {
     price: "Price",
     date: "Purchase date",
     pieces: "Your pieces",
+    piecesHint: "Tap the pieces that belong to this outfit.",
+    removePiece: (name: string) => `Remove ${name}`,
     selected: (count: number) => `${count} selected`,
     noItems: "Add an item to your locker first.",
     saveItem: "Add to my locker",
@@ -216,6 +240,26 @@ const en = {
     url: "Enter a full link, starting with http:// or https://.",
     price: "Enter a price of 0 or more, with at most two decimals.",
     date: "Enter a complete date.",
+  },
+  manage: {
+    edit: "Edit",
+    delete: "Delete",
+    deleting: "Deleting…",
+    cancel: "Cancel",
+    editItemTitle: "Edit this item.",
+    editItemText: "Change its details or its photo.",
+    editOutfitTitle: "Edit this outfit.",
+    editOutfitText: "Change its pieces, name or photo.",
+    updated: "Changes saved.",
+    confirm: (name: string) => `Delete “${name}”?`,
+    confirmItem: "The item and its photo will be removed for good.",
+    confirmOutfit:
+      "The outfit and its photo will be removed for good. Its pieces stay in your locker.",
+    itemDeleted: "Item deleted.",
+    outfitDeleted: "Outfit deleted.",
+    inOutfits: (count: number) => (count === 1 ? "In 1 outfit" : `In ${count} outfits`),
+    usedIn: (names: string[]) =>
+      `This item can't be deleted because it is part of: ${names.join(", ")}. Remove it from there first.`,
   },
   // Supabase error codes. A code that is not listed shows Supabase's own message.
   errors: {} as Record<string, string>,
@@ -242,6 +286,11 @@ const it: Messages = {
       description:
         "Rendi davvero tuo il guardaroba. Gestisci nome utente, genere, lingua ed email.",
       social: "Un po' più te.",
+    },
+    reset: {
+      title: "Nuova password — outfity",
+      description: "Scegli una nuova password per il tuo account outfity.",
+      social: "Scegli una nuova password.",
     },
   },
   notFound: {
@@ -352,6 +401,23 @@ const it: Messages = {
     createLink: "Crea un account",
     checkEmail: "Controlla la tua email per confermare l'account, poi accedi.",
     welcome: "Ti diamo il benvenuto su outfity.",
+    forgot: "Password dimenticata?",
+    resetTitle: "Password dimenticata?",
+    resetText: "Inserisci la tua email: ti mandiamo un link per sceglierne una nuova.",
+    sendLink: "Invia il link",
+    linkSent: "Se questa email ha un account, il link è in arrivo. Controlla anche lo spam.",
+    backToSignIn: "Torna all'accesso",
+  },
+  reset: {
+    title: "Scegli una nuova password.",
+    text: (email) => `Per il tuo account ${email}.`,
+    newPassword: "Nuova password",
+    repeat: "Ripeti la nuova password",
+    different: "Le due password sono diverse.",
+    save: "Salva password",
+    saved: "Password cambiata.",
+    expiredTitle: "Questo link non funziona più.",
+    expiredText: "Potrebbe essere scaduto o già usato. Chiedine uno nuovo da “Accedi”.",
   },
   profile: {
     opening: "Apriamo le impostazioni…",
@@ -410,6 +476,8 @@ const it: Messages = {
     price: "Prezzo",
     date: "Data di acquisto",
     pieces: "I tuoi capi",
+    piecesHint: "Tocca i capi che fanno parte di questo outfit.",
+    removePiece: (name) => `Togli ${name}`,
     selected: (count) => `${count} ${count === 1 ? "selezionato" : "selezionati"}`,
     noItems: "Prima aggiungi un capo al tuo armadio.",
     saveItem: "Aggiungi al mio armadio",
@@ -429,12 +497,33 @@ const it: Messages = {
     price: "Inserisci un prezzo da 0 in su, con al massimo due decimali.",
     date: "Inserisci una data completa.",
   },
+  manage: {
+    edit: "Modifica",
+    delete: "Elimina",
+    deleting: "Eliminazione…",
+    cancel: "Annulla",
+    editItemTitle: "Modifica questo capo.",
+    editItemText: "Cambia i dettagli o la foto.",
+    editOutfitTitle: "Modifica questo outfit.",
+    editOutfitText: "Cambia i capi, il nome o la foto.",
+    updated: "Modifiche salvate.",
+    confirm: (name) => `Eliminare “${name}”?`,
+    confirmItem: "Il capo e la sua foto verranno eliminati per sempre.",
+    confirmOutfit:
+      "L'outfit e la sua foto verranno eliminati per sempre. I capi restano nel tuo armadio.",
+    itemDeleted: "Capo eliminato.",
+    outfitDeleted: "Outfit eliminato.",
+    inOutfits: (count) => `In ${count} outfit`,
+    usedIn: (names) =>
+      `Questo capo non si può eliminare perché fa parte di: ${names.join(", ")}. Prima toglilo da lì.`,
+  },
   errors: {
     invalid_credentials: "Email o password non corretti.",
     email_not_confirmed: "Conferma la tua email prima di accedere.",
     user_already_exists: "Esiste già un account con questa email.",
     email_exists: "Esiste già un account con questa email.",
     email_address_invalid: "Questo indirizzo email non è valido.",
+    same_password: "La nuova password deve essere diversa da quella attuale.",
     weak_password: "Questa password è troppo debole. Scegline una più sicura.",
     signup_disabled: "Al momento non è possibile creare nuovi account.",
     over_email_send_rate_limit: "Troppe email inviate. Riprova tra qualche minuto.",
@@ -443,3 +532,8 @@ const it: Messages = {
 };
 
 export const messages: Record<Language, Messages> = { en, it };
+
+export function errorText(error: Error, t: Messages) {
+  const code = "code" in error && typeof error.code === "string" ? error.code : "";
+  return t.errors[code] ?? error.message;
+}
