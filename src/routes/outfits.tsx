@@ -1,3 +1,12 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { LockerPage } from '@/components/locker';
-export const Route=createFileRoute('/outfits')({validateSearch:(search:Record<string,unknown>):{q?:string;category?:string}=>({...(typeof search['q']==='string'?{q:search['q']}:{}),...(typeof search['category']==='string'?{category:search['category']}:{})}),head:()=>({meta:[{title:'My outfits — outfity'},{name:'description',content:'Your favorite pieces, even better together. Create outfits from your personal locker.'},{property:'og:title',content:'My outfits — outfity'},{property:'og:description',content:'Create looks that feel just like you.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary_large_image'}]}),component:()=> <LockerPage outfits/>});
+import { createFileRoute } from "@tanstack/react-router";
+import { LockerPage } from "@/components/locker";
+import { pageHead } from "@/lib/page-head";
+
+export const Route = createFileRoute("/outfits")({
+  validateSearch: (search: Record<string, unknown>): { q?: string; category?: string } => ({
+    ...(typeof search["q"] === "string" ? { q: search["q"] } : {}),
+    ...(typeof search["category"] === "string" ? { category: search["category"] } : {}),
+  }),
+  head: ({ match }) => pageHead("outfits", match.context.language),
+  component: () => <LockerPage outfits />,
+});
